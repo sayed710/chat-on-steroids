@@ -170,9 +170,9 @@ describe('managed Skills store', () => {
     expect((await listManagedSkills())[0]).toMatchObject({ id: 'review', enabled: true });
   });
 
-  it('reconciles 128 orphaned disabled IDs before a count-bound toggle and import', async () => {
+  it('reconciles a full set of orphaned disabled IDs before a count-bound toggle and import', async () => {
     const managed = path.join(userData, 'skills');
-    const ids = Array.from({ length: MAX_SKILLS }, (_, index) => `old-${String(index).padStart(3, '0')}`);
+    const ids = Array.from({ length: MAX_SKILLS }, (_, index) => `old-${String(index).padStart(4, '0')}`);
     // Simulate a valid saturated disabled state from which Trash moved packages,
     // but writing the cleared state failed. The on-disk state is not corrupt.
     for (const id of ids) {
@@ -453,17 +453,26 @@ describe('managed Skills store', () => {
     }
   });
 
-  it('loads a 114-skill managed library without the legacy 64-skill ceiling', async () => {
+  it('loads a 384-skill managed library with searchable entries beyond the old limits', async () => {
     const root = path.join(userData, 'skills');
-    for (let index = 0; index < 114; index++) {
+    for (let index = 0; index < 384; index++) {
       const id = `skill-${String(index).padStart(3, '0')}`;
       await fs.mkdir(path.join(root, id));
       await fs.writeFile(path.join(root, id, 'SKILL.md'), `# ${id}\n\nInstruction ${index}.`);
     }
-    await expect(listSkills()).resolves.toHaveLength(114);
+    const skills = await listManagedSkills();
+    expect(skills).toHaveLength(384);
+    expect(skills.at(-1)?.id).toBe('skill-383');
+    expect((await readSkill('skill-383')).text).toContain('Instruction 383.');
+  }, 30_000);
+
+  it('imports long documentation without truncating it at the old storage limit', async () => {
+    const text = '# Long skill\n\n' + 'A'.repeat(172_000);
+    await importSkillFile(await sourceFile('long-skill.md', text));
+    expect((await readSkill('long-skill')).text).toBe(text);
   });
 
-  it('bounds connector Skill catalog instructions with 128 maximum-description skills', async () => {
+  it('bounds connector Skill catalog instructions with a full library of maximum-description skills', async () => {
     const root = path.join(userData, 'skills');
     const description = 'x'.repeat(240);
     for (let index = 0; index < MAX_SKILLS; index++) {
@@ -475,9 +484,9 @@ describe('managed Skills store', () => {
     const instructions = skillCatalogInstructions();
     expect(instructions.length).toBeLessThan(8_000);
     expect(instructions).toMatch(/more skills are installed; read \/skills to list them\./);
-  });
+  }, 30_000);
 
-  it('rejects file and package imports beyond 128 with the translated limit key', async () => {
+  it('rejects file and package imports beyond the library maximum with the translated limit key', async () => {
     const root = path.join(userData, 'skills');
     for (let index = 0; index < MAX_SKILLS; index++) {
       const id = `skill-${String(index).padStart(3, '0')}`;
@@ -486,7 +495,7 @@ describe('managed Skills store', () => {
     }
     await expect(listSkills()).resolves.toHaveLength(MAX_SKILLS);
 
-    const limitError = 'The Skills library supports at most 128 skills';
+    const limitError = 'The Skills library supports at most 1024 skills';
     const file = await sourceFile('overflow-file.md', '# Overflow file\n\nMust not be imported.');
     await expect(importSkillFile(file)).rejects.toThrow(limitError);
 
@@ -496,7 +505,7 @@ describe('managed Skills store', () => {
       '---', 'name: Overflow Package', 'description: Must not be imported.', '---', '', 'Body.'
     ].join('\n'));
     await expect(importSkillPackage(packageRoot)).rejects.toThrow(limitError);
-  });
+  }, 30_000);
 
   it('reserves disabled slots for damaged installed folders when importing either source type', async () => {
     const managed = path.join(userData, 'skills');
@@ -513,11 +522,11 @@ describe('managed Skills store', () => {
     await fs.unlink(path.join(managed, ids[0]!, 'SKILL.md'));
     expect(await listManagedSkills()).toHaveLength(MAX_SKILLS - 1);
     const extraFile = await sourceFile('extra.md', '# Extra\n\nMust be refused.');
-    await expect(importSkillFile(extraFile)).rejects.toThrow('The Skills library supports at most 128 skills');
+    await expect(importSkillFile(extraFile)).rejects.toThrow('The Skills library supports at most 1024 skills');
     const extraPackage = path.join(sources, 'extra-package');
     await fs.mkdir(extraPackage);
     await fs.writeFile(path.join(extraPackage, 'SKILL.md'), '---\nname: Extra Package\ndescription: Must be refused.\n---\n\nInstructions.');
-    await expect(importSkillPackage(extraPackage)).rejects.toThrow('The Skills library supports at most 128 skills');
+    await expect(importSkillPackage(extraPackage)).rejects.toThrow('The Skills library supports at most 1024 skills');
     expect(JSON.parse(await fs.readFile(path.join(managed, '.disabled-skills.json'), 'utf8')).disabled).toEqual(ids);
     expect(await listManagedSkills()).toHaveLength(MAX_SKILLS - 1);
   }, 30_000);
@@ -525,19 +534,19 @@ describe('managed Skills store', () => {
   it('fails closed instead of silently omitting a valid over-cap skill', async () => {
     const root = path.join(userData, 'skills');
     for (let index = 0; index <= MAX_SKILLS; index++) {
-      const id = `skill-${String(index).padStart(2, '0')}`;
+      const id = `skill-${String(index).padStart(4, '0')}`;
       await fs.mkdir(path.join(root, id));
       await fs.writeFile(path.join(root, id, 'SKILL.md'), `# ${id}\n\nInstruction ${index}.`);
     }
-    await expect(listSkills()).rejects.toThrow(/128 skills/i);
-  });
+    await expect(listSkills()).rejects.toThrow(/1024 skills/i);
+  }, 30_000);
 
   it('bounds unrelated directory enumeration instead of scanning an arbitrary library', async () => {
     const root = path.join(userData, 'skills');
-    await Promise.all(Array.from({ length: 257 }, (_, index) =>
+    await Promise.all(Array.from({ length: 2 * MAX_SKILLS + 1 }, (_, index) =>
       fs.writeFile(path.join(root, `.unrelated-${String(index).padStart(3, '0')}`), 'x')));
     await expect(listSkills()).rejects.toThrow(/too many entries/i);
-  });
+  }, 30_000);
 
   it('rejects an app-managed root redirected through a symlink', async () => {
     const otherUserData = await fs.mkdtemp(path.join(os.tmpdir(), 'cos-skills-link-'));

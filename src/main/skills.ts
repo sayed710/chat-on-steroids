@@ -35,7 +35,7 @@ type FileIdentity = {
 
 type SkillRecord = SkillDocument & { identity: FileIdentity; revision: string };
 
-const MAX_LIBRARY_ENTRIES = 256;
+const MAX_LIBRARY_ENTRIES = 2 * MAX_SKILLS;
 const SKILL_FILENAME = 'SKILL.md';
 const DISABLED_SKILLS_FILENAME = '.disabled-skills.json';
 const RESERVED_IDS = new Set(['prompt']);
@@ -213,7 +213,7 @@ async function readTextSnapshot(filename: string): Promise<{ bytes: Buffer; text
     if (!beforeStat.isFile()) throw new Error('Choose one skill file, not a folder');
     const before = identityOf(beforeStat);
     if (!Number.isSafeInteger(before.size) || before.size <= 0) throw new Error('A skill must be a non-empty text file');
-    if (before.size > MAX_SKILL_BYTES) throw new Error('A skill must be 128,000 bytes or smaller');
+    if (before.size > MAX_SKILL_BYTES) throw new Error('A skill must be 256,000 bytes or smaller');
     const bytes = Buffer.alloc(before.size);
     let offset = 0;
     while (offset < bytes.length) {
@@ -226,7 +226,7 @@ async function readTextSnapshot(filename: string): Promise<{ bytes: Buffer; text
     let text: string;
     try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
     catch { throw new Error('A skill must be a valid UTF-8 text file'); }
-    if (text.length > MAX_SKILL_CHARS) throw new Error('A skill must be 96,000 characters or shorter');
+    if (text.length > MAX_SKILL_CHARS) throw new Error('A skill must be 192,000 characters or shorter');
     if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(text)) throw new Error('A skill must be a plain text file');
     return { bytes, text, identity: before };
   } finally {
@@ -315,7 +315,7 @@ async function scan(candidateRoot: string): Promise<SkillRecord[]> {
     const record = await recordAt(candidateRoot, name);
     if (!record) continue;
     records.push(record);
-    if (records.length > MAX_SKILLS) throw new Error('The Skills library supports at most 128 skills');
+    if (records.length > MAX_SKILLS) throw new Error('The Skills library supports at most 1024 skills');
   }
   const rootAfter = await assertManagedRoot(candidateRoot);
   if (!sameIdentity(rootBefore, rootAfter)) throw new Error('The managed Skills folder changed while being read');
@@ -394,7 +394,7 @@ async function readDisabledSkills(directory: string): Promise<Set<string>> {
 }
 
 async function writeDisabledSkills(directory: string, next: Set<string>): Promise<void> {
-  if (next.size > MAX_SKILLS) throw new Error('The Skills library supports at most 128 skills');
+  if (next.size > MAX_SKILLS) throw new Error('The Skills library supports at most 1024 skills');
   await assertManagedRoot(directory);
   const file = path.join(directory, DISABLED_SKILLS_FILENAME);
   try {
@@ -613,7 +613,7 @@ export function importSkillFile(sourcePath: string): Promise<SkillSummary> {
     // omits its invalid SKILL.md. Reserve that slot rather than allowing a new
     // install to make the next enablement write exceed MAX_SKILLS.
     if (new Set([...current.map(record => record.summary.id), ...disabledSkills].map(id => id.toLowerCase())).size >= MAX_SKILLS)
-      throw new Error('The Skills library supports at most 128 skills');
+      throw new Error('The Skills library supports at most 1024 skills');
     const names = await directoryNames(candidateRoot);
     if (names.some(name => name.toLowerCase() === id.toLowerCase())) throw new Error(`Skill "${id}" already exists`);
 
@@ -833,7 +833,7 @@ export function importSkillPackage(sourcePath: string, origin?: GitHubSkillOrigi
     await reconcileOrphanedDisabledIds(candidateRoot);
     const current = await scan(candidateRoot);
     if (new Set([...current.map(record => record.summary.id), ...disabledSkills].map(id => id.toLowerCase())).size >= MAX_SKILLS)
-      throw new Error('The Skills library supports at most 128 skills');
+      throw new Error('The Skills library supports at most 1024 skills');
     const names = await directoryNames(candidateRoot);
     if (names.some(name => name.toLowerCase() === id.toLowerCase())) throw new Error(`Skill "${id}" already exists`);
     const { publishSkillPackage } = await import('./skill-package.js');

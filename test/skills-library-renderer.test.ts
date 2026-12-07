@@ -457,3 +457,28 @@ it('loads again when a cancelled import replaced a first load that failed', asyn
   await vi.waitFor(() => expect(w.document.querySelectorAll('.skill-library-card')).toHaveLength(1), { timeout: 10_000 });
   expect(w.document.getElementById('skillsInstalled')!.textContent).not.toContain('could not be loaded');
 });
+
+it('lists and searches across 384 imported skills in the installed library', async () => {
+  dom = new JSDOM(`<!doctype html><body>
+    <input id="skillsSearch"><button id="skillsRefresh"></button>
+    <details class="plugin-menu"><summary>Import</summary><div class="plugin-menu-actions"><button id="skillsImportFolder"></button><button id="skillsImportFile"></button><button id="skillsImportGithub"></button></div></details>
+    <dialog id="skillGithubDialog"><h2 id="skillGithubTitle"></h2><p id="skillGithubDescription"></p><button id="skillGithubClose"></button><form id="skillGithubForm"><input id="skillGithubUrl"><p id="skillGithubError" hidden></p><button id="skillGithubCancel"></button><button id="skillGithubSubmit"></button></form></dialog>
+    <span id="skillsCount"></span><div id="skillsInstalled"></div>
+  </body>`, { url: 'https://skills.test/' });
+  const w = dom.window;
+  for (const [key, value] of Object.entries({ window: w, document: w.document, HTMLElement: w.HTMLElement, HTMLButtonElement: w.HTMLButtonElement, HTMLDialogElement: w.HTMLDialogElement })) vi.stubGlobal(key, value);
+
+  const skills: ManagedSkill[] = Array.from({ length: 384 }, (_, index) => ({
+    id: 'skill-' + index, name: 'Skill ' + index, description: 'Fixture',
+    origin: null, path: '/skills/skill-' + index + '/SKILL.md'
+  }));
+  const { initSkillsLibrary } = await import('../src/renderer/skills-library.js');
+  initSkillsLibrary({ listManagedSkills: async () => ({ ok: true, data: skills }) } as any);
+  await vi.waitFor(() => expect(w.document.querySelectorAll('.skill-library-card')).toHaveLength(384), { timeout: 10_000 });
+  expect(w.document.getElementById('skillsCount')!.textContent).toContain('384 skills');
+  const search = w.document.getElementById('skillsSearch') as HTMLInputElement;
+  search.value = 'skill-383';
+  search.dispatchEvent(new w.Event('input'));
+  expect(w.document.querySelectorAll('.skill-library-card')).toHaveLength(1);
+  expect(w.document.querySelector('.skill-library-card')?.getAttribute('data-skill-id')).toBe('skill-383');
+});

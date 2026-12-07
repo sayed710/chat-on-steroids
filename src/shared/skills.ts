@@ -155,13 +155,13 @@ export interface SkillLibrary {
 }
 export interface SkillsDraftScope { sessionId?: string | null; projectId?: string | null }
 
-export const MAX_SKILLS = 128;
+export const MAX_SKILLS = 1_024;
 /** Same bounded package contract for GitHub scan, import, link and update. */
 export const MAX_GITHUB_SKILL_FILES = 256;
 export const MAX_GITHUB_SKILL_DIRECTORIES = 12;
 export const SKILL_ORIGIN_FILENAME = '.cos-github.json';
-export const MAX_SKILL_BYTES = 128_000;
-export const MAX_SKILL_CHARS = 96_000;
+export const MAX_SKILL_BYTES = 256_000;
+export const MAX_SKILL_CHARS = 192_000;
 export const MAX_SKILL_NAME_CHARS = 80;
 export const MAX_SKILL_DESCRIPTION_CHARS = 240;
 export const SKILL_ID_PATTERN = /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?$/;
