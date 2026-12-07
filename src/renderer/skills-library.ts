@@ -14,6 +14,7 @@ export function initSkillsLibrary(api: AppApi): () => void {
   let loadFailed = false;
   const checks = new Map<string, GitHubSkillUpdateCheck>();
   const checking = new Set<string>();
+  const sourceById = new Map<string, HTMLElement>();
   let linkTarget: ManagedSkill | null = null;
   const checkAgeMs = 15 * 60_000;
   let checkPass: Promise<void> | null = null;
@@ -21,7 +22,7 @@ export function initSkillsLibrary(api: AppApi): () => void {
     skill.origin ? `${skill.origin.ref} @ ${skill.origin.commit.slice(0, 12)}` : '';
 
   const paintSource = (skill: ManagedSkill): void => {
-    const source = document.querySelector<HTMLElement>(`[data-skill-id="${skill.id}"] .skill-library-source`);
+    const source = sourceById.get(skill.id);
     if (!source) return;
     if (!skill.origin) {
       source.className = 'skill-library-source is-local';
@@ -93,6 +94,7 @@ export function initSkillsLibrary(api: AppApi): () => void {
   const render = (): void => {
     renderRecommended();
     const host = $('skillsInstalled');
+    sourceById.clear();
     if (loadFailed) {
       ui($('skillsCount'), 'textContent', () => '');
       host.replaceChildren(el('p', 'plugin-no-results muted', () => t('Skills could not be loaded.')));
@@ -109,6 +111,7 @@ export function initSkillsLibrary(api: AppApi): () => void {
       host.append(el('p', 'plugin-no-results muted', empty));
       return;
     }
+    const cards = document.createDocumentFragment();
     for (const skill of visible) {
       const card = el('article', 'plugin-card pet-library-card skill-library-card');
       card.dataset.skillId = skill.id;
@@ -175,9 +178,11 @@ export function initSkillsLibrary(api: AppApi): () => void {
       actions.append(toggleEnabled);
       const remove = el('button', 'btn plugin-destructive', () => t('Remove skill')) as HTMLButtonElement;
       remove.type = 'button'; remove.addEventListener('click', () => confirmRemove(skill));
-      actions.append(remove); menu.append(summary, actions); card.append(entry, menu); host.append(card);
+      actions.append(remove); menu.append(summary, actions); card.append(entry, menu); cards.append(card);
+      sourceById.set(skill.id, source);
       paintSource(skill);
     }
+    host.append(cards);
   };
 
   const setSkills = (next: ManagedSkill[]): void => {
